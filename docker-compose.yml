@@ -1,0 +1,71 @@
+version: '3.8'
+
+services:
+  # ==========================================
+  # PostgreSQL Database Service
+  # ==========================================
+  postgres:
+    image: postgres:15-alpine
+    container_name: fds_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgrespassword
+      POSTGRES_DB: fds_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./sql/schema.sql:/docker-entrypoint-initdb.d/schema.sql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d fds_db"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - fds_network
+
+  # ==========================================
+  # FastAPI Model Serving Gateway
+  # ==========================================
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fds_api_gateway
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "8000:8000"
+    environment:
+      - DATABASE_URL=postgresql+asyncpg://postgres:postgrespassword@postgres:5432/fds_db
+      - APP_NAME=fds-model-client
+      - APP_ENV=production
+      - LOG_LEVEL=INFO
+      - WORKERS=4
+      - MODEL_VERSION=v1.1.0
+      - THRESHOLD_APPROVE=0.30
+      - THRESHOLD_DECLINE=0.70
+      - DB_POOL_MIN_SIZE=5
+      - DB_POOL_MAX_SIZE=20
+      - DB_BATCH_SIZE=100
+      - DB_BATCH_FLUSH_INTERVAL_SECONDS=0.5
+    volumes:
+      - ./logs:/app/logs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+    networks:
+      - fds_network
+
+volumes:
+  postgres_data:
+    driver: local
+
+networks:
+  fds_network:
+    driver: bridge

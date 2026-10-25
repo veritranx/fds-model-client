@@ -1,0 +1,112 @@
+"""Database session and async connection pool management."""
+
+from typing import AsyncGenerator
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
+from sqlalchemy import text
+from app.config import settings
+from app.utils.logger import get_logger
+
+logger = get_logger(__name__)
+
+# Initialize Async Engine with production connection pool configuration
+engine = create_async_engine(
+    settings.DATABASE_URL,
+    pool_size=settings.DB_POOL_MIN_SIZE,
+    max_overflow=settings.DB_POOL_MAX_OVERFLOW,
+    pool_recycle=settings.DB_POOL_RECYCLE_SECONDS,
+    pool_pre_ping=settings.DB_POOL_PRE_PING,
+    echo=settings.DEBUG,
+)
+
+AsyncSessionLocal = async_sessionmaker(
+    bind=engine,
+    class_=AsyncSession,
+    expire_on_commit=False,
+    autocommit=False,
+    autoflush=False,
+)
+
+
+async def get_db_session() -> AsyncGenerator[AsyncSession, None]:
+    """Dependency provider yielding transactional async database session."""
+    async with AsyncSessionLocal() as session:
+        try:
+            yield session
+        except Exception:
+            await session.rollback()
+            raise
+        finally:
+            await session.close()
+
+
+async def check_db_health() -> bool:
+    """Check connectivity to PostgreSQL database (readiness probe)."""
+    try:
+        async with engine.connect() as conn:
+            result = await conn.execute(text("SELECT 1"))
+            return result.scalar() == 1
+    except Exception as e:
+        logger.warning("Database health check failed", error=str(e))
+        return False
+
+
+async def init_db_schema() -> None:
+    """Ensure database schema is created on startup if missing."""
+    schema_sql = """
+    CREATE TABLE IF NOT EXISTS scored_log (
+        id                      BIGSERIAL       PRIMARY KEY,
+        transaction_id          TEXT            NOT NULL,
+        customer_id             TEXT,
+        merchant_id             TEXT,
+        device_id               TEXT,
+        amount                  DOUBLE PRECISION NOT NULL,
+        currency                TEXT            DEFAULT 'USD',
+        old_balance             DOUBLE PRECISION,
+        new_balance             DOUBLE PRECISION,
+        balance_delta_check     DOUBLE PRECISION,
+        credit_limit            DOUBLE PRECISION,
+        credit_utilization      DOUBLE PRECISION,
+        credit_score            DOUBLE PRECISION,
+        transaction_hour        INTEGER         NOT NULL,
+        transaction_dow         INTEGER         NOT NULL,
+        is_weekend              INTEGER         NOT NULL,
+        is_holiday              INTEGER         NOT NULL,
+        month                   INTEGER         NOT NULL,
+        quarter                 INTEGER         NOT NULL,
+        mcc_code                TEXT,
+        mcc_category            TEXT,
+        merchant_sector         TEXT,
+        payment_rail            TEXT,
+        transaction_status      TEXT,
+        is_international        INTEGER,
+        is_round_amount         INTEGER,
+        device_type             TEXT,
+        device_os               TEXT,
+        trusted_device_count    INTEGER,
+        new_device_flag         INTEGER,
+        city                    TEXT,
+        country                 TEXT,
+        distance_from_home_km   DOUBLE PRECISION,
+        account_type            TEXT,
+        customer_segment        TEXT,
+        account_age_days        DOUBLE PRECISION,
+        transaction_velocity_1h DOUBLE PRECISION,
+        is_fraud                BOOLEAN         NOT NULL,
+        fraud_probability       DOUBLE PRECISION NOT NULL,
+        certainty_pct           DOUBLE PRECISION,
+        risk_level              TEXT            NOT NULL,
+        decision                TEXT,
+        model_version           TEXT            NOT NULL,
+        inference_latency_ms    DOUBLE PRECISION,
+        scored_at               TIMESTAMPTZ     NOT NULL DEFAULT NOW()
+    );
+    CREATE INDEX IF NOT EXISTS idx_scored_log_transaction_id ON scored_log (transaction_id);
+    CREATE INDEX IF NOT EXISTS idx_scored_log_scored_at ON scored_log (scored_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_scored_log_risk_level ON scored_log (risk_level);
+    """
+    try:
+        async with engine.begin() as conn:
+            await conn.execute(text(schema_sql))
+        logger.info("Database schema initialized successfully")
+    except Exception as e:
+        logger.error("Could not auto-initialize DB schema (Postgres might be offline or initializing)", error=str(e))
