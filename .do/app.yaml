@@ -1,0 +1,67 @@
+name: fds-model-client
+region: nyc
+
+services:
+  - name: fds-model-client-api
+    github:
+      repo: Veritranx/fds-model-client
+      branch: main
+      deploy_on_push: false
+    source_dir: /
+    dockerfile_path: Dockerfile
+    http_port: 8000
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb
+    health_check:
+      http_path: /health
+      initial_delay_seconds: 15
+      period_seconds: 30
+      timeout_seconds: 5
+      success_threshold: 1
+      failure_threshold: 3
+    envs:
+      - key: APP_NAME
+        scope: RUN_TIME
+        value: fds-model-client
+      - key: APP_ENV
+        scope: RUN_TIME
+        value: production
+      - key: LOG_LEVEL
+        scope: RUN_TIME
+        value: INFO
+      - key: MODEL_ENDPOINT_URL
+        scope: RUN_TIME
+        value: https://fds-ai-model.ondigitalocean.app
+      - key: MODEL_REQUEST_TIMEOUT_SECONDS
+        scope: RUN_TIME
+        value: "5.0"
+      - key: DATABASE_URL
+        scope: RUN_TIME
+        value: postgresql+asyncpg://${db.USERNAME}:${db.PASSWORD}@${db.HOSTNAME}:${db.PORT}/${db.DATABASE}?ssl=require
+      - key: MODEL_VERSION
+        scope: RUN_TIME
+        value: v1.1.0
+      - key: THRESHOLD_APPROVE
+        scope: RUN_TIME
+        value: "0.30"
+      - key: THRESHOLD_DECLINE
+        scope: RUN_TIME
+        value: "0.70"
+      - key: DB_POOL_MIN_SIZE
+        scope: RUN_TIME
+        value: "5"
+      - key: DB_POOL_MAX_SIZE
+        scope: RUN_TIME
+        value: "20"
+      - key: DB_BATCH_SIZE
+        scope: RUN_TIME
+        value: "100"
+      - key: DB_BATCH_FLUSH_INTERVAL_SECONDS
+        scope: RUN_TIME
+        value: "0.5"
+
+databases:
+  - name: db
+    engine: PG
+    version: "16"
+    production: false
