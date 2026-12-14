@@ -1,5 +1,6 @@
 """FastAPI main application module with lifespan management and Prometheus metrics."""
 
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,12 +22,18 @@ async def lifespan(app: FastAPI):
     """Manage application lifespan: DB initialization, model HTTP client, background workers, and graceful shutdown."""
     logger.info("Starting up FastAPI Inference Gateway", app_name=settings.APP_NAME, version=settings.MODEL_VERSION)
 
-    # 1. Initialize DB Schema if possible
-    await init_db_schema()
+    # 1. Initialize DB Schema if possible (bounded so startup never blocks health checks)
+    try:
+        await asyncio.wait_for(init_db_schema(), timeout=5.0)
+    except asyncio.TimeoutError:
+        logger.warning("Database schema initialization timed out during startup; continuing")
 
-    # 2. Start Model HTTP Client and warm-up
+    # 2. Start Model HTTP Client and warm-up (non-blocking if upstream is slow)
     await predictor.start()
-    await predictor.warmup()
+    try:
+        await asyncio.wait_for(predictor.warmup(), timeout=3.0)
+    except asyncio.TimeoutError:
+        logger.warning("Model warmup timed out during startup; continuing")
 
     # 3. Start Background Database Persistence Queue
     await persistence_queue.start()
