@@ -8,9 +8,27 @@ from app.utils.logger import get_logger
 
 logger = get_logger(__name__)
 
+_DEFAULT_FALLBACK_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/fds_db"
+
+
+def _normalize_database_url(raw_url: str) -> str:
+    """Normalize PostgreSQL URLs (including DO Managed DB / empty secret) for asyncpg."""
+    url = (raw_url or "").strip().strip('"').strip("'")
+    if not url:
+        logger.error("DATABASE_URL is empty; falling back to placeholder URL (set DATABASE_URL secret in DigitalOcean)")
+        return _DEFAULT_FALLBACK_URL
+    if url.startswith("postgres://"):
+        url = "postgresql+asyncpg://" + url[len("postgres://"):]
+    elif url.startswith("postgresql://"):
+        url = "postgresql+asyncpg://" + url[len("postgresql://"):]
+    if "sslmode=" in url:
+        url = url.replace("sslmode=", "ssl=")
+    return url
+
+
 # Initialize Async Engine with production connection pool configuration
 engine = create_async_engine(
-    settings.DATABASE_URL,
+    _normalize_database_url(settings.DATABASE_URL),
     pool_size=settings.DB_POOL_MIN_SIZE,
     max_overflow=settings.DB_POOL_MAX_OVERFLOW,
     pool_recycle=settings.DB_POOL_RECYCLE_SECONDS,
