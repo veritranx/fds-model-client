@@ -1,8 +1,10 @@
 """Database session and async connection pool management."""
 
 from typing import AsyncGenerator
+import os
 from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sessionmaker
 from sqlalchemy import text
+from sqlalchemy.engine import make_url, URL
 from app.config import settings
 from app.utils.logger import get_logger
 
@@ -11,19 +13,44 @@ logger = get_logger(__name__)
 _DEFAULT_FALLBACK_URL = "postgresql+asyncpg://postgres:postgres@localhost:5432/fds_db"
 
 
-def _normalize_database_url(raw_url: str) -> str:
-    """Normalize PostgreSQL URLs (including DO Managed DB / empty secret) for asyncpg."""
+def _normalize_database_url(raw_url: str) -> str | URL:
+    """Normalize PostgreSQL URLs (including DO Managed DB / empty or malformed secret) for asyncpg."""
     url = (raw_url or "").strip().strip('"').strip("'")
-    if not url:
-        logger.error("DATABASE_URL is empty; falling back to placeholder URL (set DATABASE_URL secret in DigitalOcean)")
-        return _DEFAULT_FALLBACK_URL
-    if url.startswith("postgres://"):
-        url = "postgresql+asyncpg://" + url[len("postgres://"):]
-    elif url.startswith("postgresql://"):
-        url = "postgresql+asyncpg://" + url[len("postgresql://"):]
-    if "sslmode=" in url:
-        url = url.replace("sslmode=", "ssl=")
-    return url
+    if url.startswith("DATABASE_URL="):
+        url = url[len("DATABASE_URL="):].strip().strip('"').strip("'")
+
+    if url:
+        if url.startswith("postgres://"):
+            url = "postgresql+asyncpg://" + url[len("postgres://"):]
+        elif url.startswith("postgresql://"):
+            url = "postgresql+asyncpg://" + url[len("postgresql://"):]
+        if "sslmode=" in url:
+            url = url.replace("sslmode=", "ssl=")
+        try:
+            make_url(url)
+            return url
+        except Exception as e:
+            logger.error(
+                "Invalid DATABASE_URL format; falling back",
+                error=str(e),
+                prefix=url.split("://")[0] if "://" in url else "no-scheme",
+            )
+
+    # Optional component fallback (matches fds-ai-model env vars)
+    db_host = os.environ.get("FDS_DB_HOST", "").strip()
+    if db_host:
+        return URL.create(
+            drivername="postgresql+asyncpg",
+            username=os.environ.get("FDS_DB_USER", "doadmin").strip(),
+            password=os.environ.get("FDS_DB_PASSWORD", ""),
+            host=db_host,
+            port=int(os.environ.get("FDS_DB_PORT", "25060")),
+            database=os.environ.get("FDS_DB_NAME", "defaultdb").strip(),
+            query={"ssl": os.environ.get("FDS_DB_SSLMODE", "require").strip()},
+        )
+
+    logger.error("DATABASE_URL is missing or invalid; using local placeholder URL (set DATABASE_URL secret in DigitalOcean)")
+    return _DEFAULT_FALLBACK_URL
 
 
 # Initialize Async Engine with production connection pool configuration
