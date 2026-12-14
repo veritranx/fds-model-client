@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS scored_log (
     device_id               TEXT,
 
     -- Transaction amounts & balances
-    amount                  DOUBLE PRECISION NOT NULL,
+    amount                  DOUBLE PRECISION,
     currency                TEXT            DEFAULT 'USD',
     old_balance             DOUBLE PRECISION,
     new_balance             DOUBLE PRECISION,
@@ -19,12 +19,12 @@ CREATE TABLE IF NOT EXISTS scored_log (
     credit_score            DOUBLE PRECISION,
 
     -- Time features
-    transaction_hour        INTEGER         NOT NULL,
-    transaction_dow         INTEGER         NOT NULL,
-    is_weekend              INTEGER         NOT NULL,
-    is_holiday              INTEGER         NOT NULL,
-    month                   INTEGER         NOT NULL,
-    quarter                 INTEGER         NOT NULL,
+    transaction_hour        INTEGER,
+    transaction_dow         INTEGER,
+    is_weekend              INTEGER,
+    is_holiday              INTEGER,
+    month                   INTEGER,
+    quarter                 INTEGER,
 
     -- Merchant / Category / Channel
     mcc_code                TEXT,
@@ -54,12 +54,16 @@ CREATE TABLE IF NOT EXISTS scored_log (
     is_fraud                BOOLEAN         NOT NULL,
     fraud_probability       DOUBLE PRECISION NOT NULL,
     certainty_pct           DOUBLE PRECISION,
-    risk_level              TEXT            NOT NULL,
+    risk_level              TEXT,
     decision                TEXT,
-    model_version           TEXT            NOT NULL,
+    model_version           TEXT,
     inference_latency_ms    DOUBLE PRECISION,
     scored_at               TIMESTAMPTZ     NOT NULL DEFAULT NOW()
 );
+
+-- Migration-safe additions for existing tables shared with fds-ai-model
+ALTER TABLE scored_log ADD COLUMN IF NOT EXISTS decision TEXT;
+ALTER TABLE scored_log ADD COLUMN IF NOT EXISTS inference_latency_ms DOUBLE PRECISION;
 
 CREATE INDEX IF NOT EXISTS idx_scored_log_transaction_id ON scored_log (transaction_id);
 CREATE INDEX IF NOT EXISTS idx_scored_log_scored_at ON scored_log (scored_at DESC);

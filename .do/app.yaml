@@ -20,6 +20,12 @@ services:
       success_threshold: 1
       failure_threshold: 3
     envs:
+      - key: PORT
+        scope: RUN_TIME
+        value: "8000"
+      - key: WORKERS
+        scope: RUN_TIME
+        value: "1"
       - key: APP_NAME
         scope: RUN_TIME
         value: fds-model-client
@@ -31,13 +37,13 @@ services:
         value: INFO
       - key: MODEL_ENDPOINT_URL
         scope: RUN_TIME
-        value: https://fds-ai-model.ondigitalocean.app
+        value: https://fds-ai-app-8el3t.ondigitalocean.app
       - key: MODEL_REQUEST_TIMEOUT_SECONDS
         scope: RUN_TIME
         value: "5.0"
       - key: DATABASE_URL
         scope: RUN_TIME
-        value: postgresql+asyncpg://${db.USERNAME}:${db.PASSWORD}@${db.HOSTNAME}:${db.PORT}/${db.DATABASE}?ssl=require
+        type: SECRET
       - key: MODEL_VERSION
         scope: RUN_TIME
         value: v1.1.0
@@ -59,9 +65,3 @@ services:
       - key: DB_BATCH_FLUSH_INTERVAL_SECONDS
         scope: RUN_TIME
         value: "0.5"
-
-databases:
-  - name: db
-    engine: PG
-    version: "16"
-    production: false

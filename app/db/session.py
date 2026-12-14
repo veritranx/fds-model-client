@@ -59,7 +59,7 @@ async def init_db_schema() -> None:
         customer_id             TEXT,
         merchant_id             TEXT,
         device_id               TEXT,
-        amount                  DOUBLE PRECISION NOT NULL,
+        amount                  DOUBLE PRECISION,
         currency                TEXT            DEFAULT 'USD',
         old_balance             DOUBLE PRECISION,
         new_balance             DOUBLE PRECISION,
@@ -67,12 +67,12 @@ async def init_db_schema() -> None:
         credit_limit            DOUBLE PRECISION,
         credit_utilization      DOUBLE PRECISION,
         credit_score            DOUBLE PRECISION,
-        transaction_hour        INTEGER         NOT NULL,
-        transaction_dow         INTEGER         NOT NULL,
-        is_weekend              INTEGER         NOT NULL,
-        is_holiday              INTEGER         NOT NULL,
-        month                   INTEGER         NOT NULL,
-        quarter                 INTEGER         NOT NULL,
+        transaction_hour        INTEGER,
+        transaction_dow         INTEGER,
+        is_weekend              INTEGER,
+        is_holiday              INTEGER,
+        month                   INTEGER,
+        quarter                 INTEGER,
         mcc_code                TEXT,
         mcc_category            TEXT,
         merchant_sector         TEXT,
@@ -94,12 +94,14 @@ async def init_db_schema() -> None:
         is_fraud                BOOLEAN         NOT NULL,
         fraud_probability       DOUBLE PRECISION NOT NULL,
         certainty_pct           DOUBLE PRECISION,
-        risk_level              TEXT            NOT NULL,
+        risk_level              TEXT,
         decision                TEXT,
-        model_version           TEXT            NOT NULL,
+        model_version           TEXT,
         inference_latency_ms    DOUBLE PRECISION,
         scored_at               TIMESTAMPTZ     NOT NULL DEFAULT NOW()
     );
+    ALTER TABLE scored_log ADD COLUMN IF NOT EXISTS decision TEXT;
+    ALTER TABLE scored_log ADD COLUMN IF NOT EXISTS inference_latency_ms DOUBLE PRECISION;
     CREATE INDEX IF NOT EXISTS idx_scored_log_transaction_id ON scored_log (transaction_id);
     CREATE INDEX IF NOT EXISTS idx_scored_log_scored_at ON scored_log (scored_at DESC);
     CREATE INDEX IF NOT EXISTS idx_scored_log_risk_level ON scored_log (risk_level);
